@@ -1,0 +1,97 @@
+services:
+  # * Backend API service
+  backend:
+    build: ./backend
+    container_name: node-backend
+    env_file:
+      - ./backend/.env
+    ports:
+      - "3000:3000"
+    depends_on:
+      - mongo
+      - redis
+    restart: unless-stopped
+    networks:
+      - login-networks
+
+  # * MongoDB database service
+  mongo:
+    image: mongo:latest
+    container_name: login-mongodb-database
+    ports:
+      - "27017:27017"
+    env_file:
+      - .env
+    environment:
+      MONGO_INITDB_ROOT_USERNAME: ${MONGO_INITDB_ROOT_USERNAME}
+      MONGO_INITDB_ROOT_PASSWORD: ${MONGO_INITDB_ROOT_PASSWORD}
+    volumes:
+      - login-mongo-database:/data/db
+    restart: unless-stopped
+    networks:
+      - login-networks
+
+  # * Mongo Express web interface
+  mongo-express:
+    image: mongo-express:latest
+    container_name: login-mongodb-express
+    ports:
+      - "8081:8081"
+    env_file:
+      - .env
+    environment:
+      ME_CONFIG_MONGODB_SERVER: mongo
+      ME_CONFIG_MONGODB_ADMINUSERNAME: ${MONGO_INITDB_ROOT_USERNAME}
+      ME_CONFIG_MONGODB_ADMINPASSWORD: ${MONGO_INITDB_ROOT_PASSWORD}
+      ME_CONFIG_BASICAUTH_USERNAME: ${ME_CONFIG_BASICAUTH_USERNAME}
+      ME_CONFIG_BASICAUTH_PASSWORD: ${ME_CONFIG_BASICAUTH_PASSWORD}
+    depends_on:
+      - mongo
+      - redis
+    restart: unless-stopped
+    networks:
+      - login-networks
+
+  #  * Redis cache service
+  redis:
+    image: redis/redis-stack:latest
+    container_name: login-redis
+    ports:
+      - "6379:6379"
+      - "8001:8001" # ? Redis UI (Stack)
+    env_file:
+      - .env
+    environment:
+      REDIS_ARGS: "--appendonly yes --requirepass ${REDIS_PASSWORD}"
+    volumes:
+      - login-redis-database:/data
+    restart: unless-stopped
+    networks:
+      - login-networks
+
+  # * React frontend service
+  frontend:
+    build:
+      context: ./frontend
+      args:
+        VITE_SERVER_URL: http://localhost:3000/api/v1
+    container_name: react-frontend
+    env_file:
+      - ./frontend/.env
+    ports:
+      - "4000:4000"
+    depends_on:
+      - backend
+    restart: unless-stopped
+    networks:
+      - login-networks
+
+# * Custom bridge network for inter-service communication
+networks:
+  login-networks:
+    driver: bridge
+
+# * Persistent storage volumes
+volumes:
+  login-mongo-database:
+  login-redis-database:
